@@ -135,6 +135,7 @@ public class GPUMp4Composer {
                     engine.setDataSource(fileInputStream.getFD());
                 } catch (IOException e) {
                     e.printStackTrace();
+                    closeQuietly(fileInputStream);
                     if (listener != null) {
                         listener.onFailed(e);
                     }
@@ -207,6 +208,12 @@ public class GPUMp4Composer {
                     }
                     executorService.shutdown();
                     return;
+                } finally {
+                    // The engine only holds the stream's FileDescriptor. Without this use the stream is
+                    // unreachable once getFD() returns, and its finalizer can close the descriptor while
+                    // compose() still needs it: MediaMetadataRetriever.setDataSource(fd) then throws an
+                    // IllegalArgumentException with no message (the descriptor is -1).
+                    closeQuietly(fileInputStream);
                 }
 
                 if (listener != null) {
@@ -217,6 +224,13 @@ public class GPUMp4Composer {
         });
 
         return this;
+    }
+
+    private static void closeQuietly(FileInputStream stream) {
+        try {
+            stream.close();
+        } catch (IOException ignored) {
+        }
     }
 
     public void cancel() {
